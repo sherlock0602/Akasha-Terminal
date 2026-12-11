@@ -1,0 +1,1744 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>虛空終端｜data.json 視覺化編輯器</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;700&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        void: {
+                            bg: '#050510',
+                            panel: 'rgba(11, 21, 40, 0.88)',
+                            card: 'rgba(15, 28, 52, 0.85)',
+                            gold: '#d4af37',
+                            goldLight: '#f3e3b3',
+                            goldDim: 'rgba(212, 175, 55, 0.28)'
+                        }
+                    },
+                    fontFamily: {
+                        serif: ['"Noto Serif TC"', 'serif'],
+                        sans: ['Inter', '"Noto Sans TC"', 'sans-serif'],
+                        mono: ['"JetBrains Mono"', 'monospace']
+                    }
+                }
+            }
+        };
+    </script>
+
+    <style>
+        html, body {
+            background-color: #050510;
+            color: #e2e8f0;
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* 星空背景畫布 */
+        #starfield {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        /* 典雅金色捲軸 */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(5, 5, 16, 0.6);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(212, 175, 55, 0.45);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #d4af37;
+        }
+
+        /* 毛玻璃卡片與金色光暈 */
+        .astrolabe-panel {
+            background: rgba(11, 21, 40, 0.88);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(212, 175, 55, 0.32);
+            box-shadow: 0 10px 35px rgba(0, 0, 0, 0.65), inset 0 0 20px rgba(212, 175, 55, 0.05);
+        }
+
+        .astrolabe-card {
+            background: rgba(14, 26, 48, 0.78);
+            border: 1px solid rgba(212, 175, 55, 0.22);
+            transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
+        }
+        .astrolabe-card:hover {
+            border-color: rgba(212, 175, 55, 0.5);
+        }
+
+        .gold-btn {
+            background: linear-gradient(135deg, #e5c453 0%, #c69c23 100%);
+            color: #090d16;
+            font-weight: 700;
+            box-shadow: 0 0 18px rgba(212, 175, 55, 0.38);
+            transition: all 0.2s ease;
+        }
+        .gold-btn:hover {
+            background: linear-gradient(135deg, #f3e3b3 0%, #d4af37 100%);
+            box-shadow: 0 0 24px rgba(212, 175, 55, 0.65);
+            transform: translateY(-1px);
+        }
+        .gold-btn:active {
+            transform: translateY(0);
+        }
+
+        .ghost-gold-btn {
+            background: rgba(212, 175, 55, 0.08);
+            border: 1px solid rgba(212, 175, 55, 0.35);
+            color: #f3e3b3;
+            transition: all 0.2s ease;
+        }
+        .ghost-gold-btn:hover:not(:disabled) {
+            background: rgba(212, 175, 55, 0.2);
+            border-color: #d4af37;
+            color: #ffffff;
+        }
+        .ghost-gold-btn:disabled {
+            opacity: 0.35;
+            cursor: not-allowed;
+        }
+
+        /* 拖曳視覺回饋 */
+        .dragging-item {
+            opacity: 0.45;
+            border: 1px dashed #d4af37 !important;
+        }
+        .drag-over-top {
+            box-shadow: 0 -3px 0 0 #d4af37 !important;
+        }
+        .drag-over-bottom {
+            box-shadow: 0 3px 0 0 #d4af37 !important;
+        }
+        .drag-over-category {
+            border-color: #f3e3b3 !important;
+            box-shadow: 0 0 22px rgba(212, 175, 55, 0.35) !important;
+        }
+
+        /* 輸入框聚焦樣式 */
+        .void-input {
+            background: rgba(5, 9, 22, 0.72);
+            border: 1px solid rgba(212, 175, 55, 0.25);
+            color: #f8fafc;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+        .void-input:focus {
+            outline: none;
+            border-color: #d4af37;
+            box-shadow: 0 0 0 2px rgba(212, 175, 55, 0.22);
+        }
+
+        /* JSON 語法上色 */
+        .json-key { color: #f3e3b3; }
+        .json-string { color: #86efac; }
+        .json-punct { color: #94a3b8; }
+    </style>
+</head>
+<body class="relative selection:bg-amber-500/30 selection:text-amber-100">
+
+    <!-- 背景星空動畫 -->
+    <canvas id="starfield"></canvas>
+
+    <!-- 全螢幕檔案拖放遮罩 -->
+    <div id="drop-overlay" class="fixed inset-0 z-50 hidden items-center justify-center bg-[#050510]/85 backdrop-blur-md p-6">
+        <div class="w-full max-w-xl rounded-2xl border-2 border-dashed border-[#d4af37] bg-[#0b1528]/90 p-12 text-center shadow-2xl">
+            <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-amber-500/15 text-[#f3e3b3]">
+                <svg class="h-9 w-9" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+                </svg>
+            </div>
+            <h2 class="font-serif text-2xl font-bold text-[#f3e3b3] tracking-wider">放開滑鼠以匯入星盤資料 (.json)</h2>
+            <p class="mt-2 text-sm text-slate-300">系統將自動驗證 JSON 格式並保留復原紀錄</p>
+        </div>
+    </div>
+
+    <!-- 頂部導覽列 -->
+    <header class="sticky top-0 z-30 border-b border-[#d4af37]/30 bg-[#070d1c]/90 backdrop-blur-md">
+        <div class="mx-auto max-w-[1600px] px-4 py-3 sm:px-6">
+            <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+                <!-- 左側標題與統計徽章 -->
+                <div class="flex flex-wrap items-center gap-3">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h1 class="font-serif text-xl sm:text-2xl font-bold tracking-wider text-[#f3e3b3] drop-shadow-[0_0_12px_rgba(212,175,55,0.45)]">
+                                ✦ 虛空終端｜data.json 視覺化編輯器
+                            </h1>
+                        </div>
+                        <p class="text-xs text-slate-400 tracking-wide mt-0.5">Ad Astra Abyssosque — 零語法錯誤星盤連結管理中心</p>
+                    </div>
+
+                    <!-- 即時統計徽章 -->
+                    <div class="flex flex-wrap items-center gap-2 sm:ml-3">
+                        <span id="stat-categories" class="inline-flex items-center gap-1.5 rounded-full border border-[#d4af37]/35 bg-[#0b1528] px-3 py-1 text-xs font-medium text-[#f3e3b3]">
+                            星系分類：0
+                        </span>
+                        <span id="stat-links" class="inline-flex items-center gap-1.5 rounded-full border border-[#d4af37]/35 bg-[#0b1528] px-3 py-1 text-xs font-medium text-[#f3e3b3]">
+                            連結總數：0
+                        </span>
+                        <button id="stat-health" type="button" onclick="toggleRightPanel('health')" class="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-950/60 px-3 py-1 text-xs font-medium text-emerald-300 transition hover:brightness-110">
+                            ✓ 資料健檢良好
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 右側工具按鈕區 -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <!-- 復原 / 重做 -->
+                    <div class="inline-flex rounded-lg shadow-sm" role="group">
+                        <button id="btn-undo" type="button" onclick="undo()" disabled title="復原 (Ctrl+Z)" class="ghost-gold-btn rounded-l-lg px-2.5 py-1.5 text-xs font-medium flex items-center gap-1">
+                            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a5 5 0 015 5v2M3 10l4-4m-4 4l4 4"/></svg>
+                            <span>復原</span>
+                        </button>
+                        <button id="btn-redo" type="button" onclick="redo()" disabled title="重做 (Ctrl+Y)" class="ghost-gold-btn rounded-r-lg border-l-0 px-2.5 py-1.5 text-xs font-medium flex items-center gap-1">
+                            <span>重做</span>
+                            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 10H11a5 5 0 00-5 5v2m15-7l-4-4m4 4l-4 4"/></svg>
+                        </button>
+                    </div>
+
+                    <!-- 匯入檔案 -->
+                    <input id="file-input" type="file" accept=".json,application/json" class="hidden" onchange="handleFileSelect(event)">
+                    <button type="button" onclick="document.getElementById('file-input').click()" class="ghost-gold-btn rounded-lg px-3 py-1.5 text-xs font-medium flex items-center gap-1.5" title="選取電腦中的 data.json（亦支援直接將檔案拖曳進視窗）">
+                        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                        <span>匯入檔案</span>
+                    </button>
+
+                    <!-- 貼上 JSON -->
+                    <button type="button" onclick="openPasteModal()" class="ghost-gold-btn rounded-lg px-3 py-1.5 text-xs font-medium flex items-center gap-1.5">
+                        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                        <span>貼上 JSON</span>
+                    </button>
+
+                    <!-- 同目錄讀取 -->
+                    <button type="button" onclick="fetchSameDirJson()" class="ghost-gold-btn rounded-lg px-3 py-1.5 text-xs font-medium flex items-center gap-1.5" title="若將本編輯器與 data.json 放在同一伺服器資料夾，可直接讀取">
+                        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                        <span>讀取同目錄</span>
+                    </button>
+
+                    <!-- 重置預設 -->
+                    <button type="button" onclick="confirmResetDefault()" class="ghost-gold-btn rounded-lg px-3 py-1.5 text-xs font-medium flex items-center gap-1.5">
+                        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                        <span>重置預設</span>
+                    </button>
+
+                    <!-- 複製 JSON -->
+                    <button type="button" onclick="copyJsonToClipboard()" class="ghost-gold-btn rounded-lg px-3 py-1.5 text-xs font-medium flex items-center gap-1.5">
+                        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                        <span>複製 JSON</span>
+                    </button>
+
+                    <!-- 一鍵匯出主按鈕 -->
+                    <button type="button" onclick="exportDataJson()" class="gold-btn rounded-lg px-4 py-1.5 text-xs sm:text-sm flex items-center gap-1.5">
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                        <span>一鍵匯出 data.json</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主內容區 -->
+    <main class="relative z-10 mx-auto max-w-[1600px] px-4 py-6 sm:px-6">
+        <!-- 操作控制列：搜尋、新增分類、展開收合、側欄切換 -->
+        <section class="astrolabe-panel mb-6 rounded-2xl p-4">
+            <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                <!-- 搜尋過濾框 -->
+                <div class="relative flex-1 max-w-xl">
+                    <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-[#d4af37]/70">
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                    </span>
+                    <input id="search-input" type="text" oninput="handleSearch(this.value)" placeholder="搜尋連結名稱、網址或分類（即時過濾定位）..." class="void-input w-full rounded-xl py-2 pl-9 pr-9 text-sm">
+                    <button id="clear-search-btn" type="button" onclick="clearSearch()" class="hidden absolute inset-y-0 right-2.5 items-center text-slate-400 hover:text-white">
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                    </button>
+                </div>
+
+                <!-- 快速新增星系分類 + 展開/收合控制 -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <form onsubmit="handleAddCategory(event)" class="flex items-center gap-2 w-full sm:w-auto">
+                        <input id="new-category-input" type="text" placeholder="輸入新星系分類名稱..." class="void-input flex-1 sm:w-48 rounded-xl px-3 py-2 text-sm">
+                        <button type="submit" class="gold-btn whitespace-nowrap rounded-xl px-3.5 py-2 text-xs sm:text-sm flex items-center gap-1">
+                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.3"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                            <span>新增分類</span>
+                        </button>
+                    </form>
+
+                    <div class="h-5 w-px bg-[#d4af37]/25 hidden sm:block mx-1"></div>
+
+                    <button type="button" onclick="expandAllCategories(true)" class="ghost-gold-btn rounded-xl px-3 py-2 text-xs">全部展開</button>
+                    <button type="button" onclick="expandAllCategories(false)" class="ghost-gold-btn rounded-xl px-3 py-2 text-xs">全部收合</button>
+                    <button id="toggle-inspector-btn" type="button" onclick="toggleInspectorVisibility()" class="ghost-gold-btn rounded-xl px-3 py-2 text-xs flex items-center gap-1.5">
+                        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/></svg>
+                        <span id="toggle-inspector-text">隱藏 JSON 預覽</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- 雙欄式佈局 -->
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
+            <!-- 左側：視覺化分類與連結編輯區 -->
+            <div id="editor-column" class="lg:col-span-7 xl:col-span-8 space-y-5">
+                <div id="categories-container" class="space-y-5"></div>
+            </div>
+
+            <!-- 右側：即時 JSON 預覽與資料健檢面板 -->
+            <aside id="inspector-column" class="lg:col-span-5 xl:col-span-4 lg:sticky lg:top-24 space-y-5">
+                <div class="astrolabe-panel rounded-2xl overflow-hidden">
+                    <!-- 分頁切換 -->
+                    <div class="flex border-b border-[#d4af37]/25 bg-[#070d1c]/70">
+                        <button id="tab-json" type="button" onclick="switchInspectorTab('json')" class="flex-1 py-3 text-xs sm:text-sm font-serif font-bold tracking-wider border-b-2 border-[#d4af37] text-[#f3e3b3] bg-amber-500/10 transition">
+                            ✦ 即時 JSON 預覽
+                        </button>
+                        <button id="tab-health" type="button" onclick="switchInspectorTab('health')" class="flex-1 py-3 text-xs sm:text-sm font-serif font-bold tracking-wider border-b-2 border-transparent text-slate-400 hover:text-[#f3e3b3] transition flex items-center justify-center gap-1.5">
+                            <span>資料健檢中心</span>
+                            <span id="tab-health-badge" class="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[11px] font-sans text-emerald-300">0</span>
+                        </button>
+                    </div>
+
+                    <!-- 分頁 1：即時 JSON 預覽 -->
+                    <div id="panel-json" class="p-4">
+                        <div class="mb-2.5 flex items-center justify-between text-xs text-slate-400">
+                            <span>標準 4 空白縮排・零尾部逗號</span>
+                            <div class="flex items-center gap-2">
+                                <span id="autosave-indicator" class="text-emerald-400/90">● 已自動暫存於瀏覽器</span>
+                            </div>
+                        </div>
+                        <pre id="json-preview" class="max-h-[62vh] overflow-auto rounded-xl border border-[#d4af37]/20 bg-[#040711]/95 p-4 font-mono text-xs leading-relaxed text-slate-200 select-text"></pre>
+                    </div>
+
+                    <!-- 分頁 2：資料健檢中心 -->
+                    <div id="panel-health" class="hidden p-4">
+                        <p class="mb-3 text-xs text-slate-300 leading-relaxed">
+                            自動偵測「重複名稱」、「空白欄位」與「內部錨點」，協助避開之前新增資料卻誤以為沒讀到的陷阱（點擊項目可快速跳轉定位）：
+                        </p>
+                        <div id="health-list" class="max-h-[60vh] overflow-y-auto space-y-2.5 pr-1"></div>
+                    </div>
+                </div>
+            </aside>
+        </div>
+    </main>
+
+    <!-- 彈窗 1：貼上 JSON 原始碼匯入（含自動修復尾部逗號） -->
+    <div id="paste-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+        <div class="astrolabe-panel w-full max-w-2xl rounded-2xl p-6 shadow-2xl">
+            <div class="flex items-center justify-between border-b border-[#d4af37]/25 pb-3">
+                <h3 class="font-serif text-lg font-bold text-[#f3e3b3]">✦ 貼上 data.json 原始碼匯入</h3>
+                <button type="button" onclick="closePasteModal()" class="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white">
+                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <div class="mt-4">
+                <textarea id="paste-textarea" rows="12" placeholder='請貼上 data.json 內容，例如：&#10;{&#10;    "工具": [&#10;        { "name": "範例工具", "url": "https://..." }&#10;    ]&#10;}' class="void-input w-full rounded-xl p-3.5 font-mono text-xs leading-relaxed"></textarea>
+
+                <!-- 錯誤訊息與一鍵修復區 -->
+                <div id="paste-error-box" class="mt-3 hidden rounded-xl border border-rose-500/40 bg-rose-950/60 p-3.5 text-xs text-rose-200">
+                    <div class="font-semibold text-rose-300 mb-1" id="paste-error-title">JSON 語法解析失敗</div>
+                    <div id="paste-error-detail" class="font-mono text-[11px] text-rose-200/90 whitespace-pre-wrap"></div>
+                    <div class="mt-2.5">
+                        <button type="button" onclick="autoRepairPastedJson()" class="rounded-lg border border-amber-400/50 bg-amber-500/20 px-3 py-1.5 text-xs font-medium text-[#f3e3b3] hover:bg-amber-500/30 transition">
+                            ✨ 嘗試自動修復常見語法錯誤（多餘尾部逗號 / 註解 / 全形引號）
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-5 flex justify-end gap-2.5">
+                <button type="button" onclick="closePasteModal()" class="ghost-gold-btn rounded-xl px-4 py-2 text-xs sm:text-sm">取消</button>
+                <button type="button" onclick="applyPastedJson()" class="gold-btn rounded-xl px-5 py-2 text-xs sm:text-sm">驗證並匯入資料</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 彈窗 2：通用確認對話框（避免使用原生 confirm/alert） -->
+    <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+        <div class="astrolabe-panel w-full max-w-md rounded-2xl p-6 shadow-2xl">
+            <h3 id="confirm-title" class="font-serif text-lg font-bold text-[#f3e3b3]">確認操作</h3>
+            <p id="confirm-message" class="mt-2.5 text-sm text-slate-300 leading-relaxed"></p>
+            <div class="mt-6 flex justify-end gap-2.5">
+                <button type="button" onclick="closeConfirmModal()" class="ghost-gold-btn rounded-xl px-4 py-2 text-xs sm:text-sm">取消</button>
+                <button id="confirm-ok-btn" type="button" class="rounded-xl bg-rose-600 px-5 py-2 text-xs sm:text-sm font-semibold text-white shadow-lg hover:bg-rose-500 transition">確定執行</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 底部 Toast 通知（支援一鍵復原） -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-[calc(100vw-2.5rem)] pointer-events-none"></div>
+
+    <script>
+        // =========================================================================
+        // 1. 預設星盤資料（與虛空終端 data.json 100% 同步）
+        // =========================================================================
+        const DEFAULT_PORTFOLIO_DATA = {
+            "工具": [
+                { "name": "作業登記掃描", "url": "https://sherlock0602.github.io/HW-Scanner/" },
+                { "name": "收件登記表", "url": "https://sherlock0602.github.io/Tracking-Sheet/index%28v2.0%29.html" },
+                { "name": "學習終端 p2p", "url": "https://sherlock0602.github.io/exam_dashboard/index%28p2p%29%28v3.1%29.html" },
+                { "name": "成績登記(單機版)", "url": "https://sherlock0602.github.io/Score-Sheet/" },
+                { "name": "班級儀錶板", "url": "https://sherlock0602.github.io/Class-Dashboard/" },
+                { "name": "分貝計", "url": "https://sherlock0602.github.io/SonicHUD/" },
+                { "name": "QR code 產生器", "url": "https://sherlock0602.github.io/QRode-Generator/" },
+                { "name": "AR濾鏡", "url": "https://sherlock0602.github.io/my-ar-camera/" },
+                { "name": "AR抽籤", "url": "https://sherlock0602.github.io/ar-lottery/index-new-v01.html" },
+                { "name": "快速檔案傳送", "url": "https://sherlock0602.github.io/Data-_Exchange/" },
+                { "name": "虛空終端", "url": "https://sites.google.com/view/sherlock0602-test/%E9%A6%96%E9%A0%81?authuser=0" },
+                { "name": "隨機選號", "url": "https://sherlock0602.github.io/Random-Selection/" }
+            ],
+            "小遊戲": [
+                { "name": "河內塔", "url": "https://sites.google.com/view/sherlock0602-test/%E9%81%8A%E6%88%B2/%E6%B2%B3%E5%85%A7%E5%A1%94?authuser=0" },
+                { "name": "數獨", "url": "https://sites.google.com/view/sherlock0602-test/%E9%81%8A%E6%88%B2/%E6%95%B8%E7%8D%A8?authuser=0" },
+                { "name": "抓硬幣", "url": "https://sites.google.com/view/sherlock0602-test/%E9%81%8A%E6%88%B2/%E6%8A%93%E7%A1%AC%E5%B9%A3?authuser=0" },
+                { "name": "記憶考驗", "url": "https://sites.google.com/view/sherlock0602-test/%E9%81%8A%E6%88%B2/%E8%A8%98%E6%86%B6%E8%80%83%E9%A9%97?authuser=0" },
+                { "name": "射擊提問遊戲", "url": "https://sherlock0602.github.io/Shooter-game/" },
+                { "name": "質數射擊", "url": "https://sherlock0602.github.io/Prime-Shooting/" },
+                { "name": "乘法練習", "url": "https://sherlock0602.github.io/Multiplication-Practice/" }
+            ],
+            "教具": [
+                { "name": "數學互動模型", "url": "https://sites.google.com/view/sherlock0602-test/%E6%95%99%E5%85%B7/%E5%BA%B7%E8%BB%92%E6%95%B8%E5%AD%B8%E4%BA%92%E5%8B%95%E6%A8%A1%E5%9E%8B?authuser=0" },
+                { "name": "全息影像 放大縮小圖", "url": "https://sherlock0602.github.io/sherlock-hologram/" },
+                { "name": "錄音作業上傳", "url": "https://sherlock0602.github.io/HW-Recording/" },
+                { "name": "隨機問題", "url": "#random" },
+                { "name": "繪製圓形百分圖", "url": "#piechart" },
+                { "name": "神話地圖", "url": "https://sherlock0602.github.io/culture-story-map/index%20v0.9.html" },
+                { "name": "字音字形 練習", "url": "https://sherlock0602.github.io/CPW-practise/" }
+            ]
+        };
+
+        const STORAGE_KEY = 'void_terminal_data_editor_v1';
+        const CATEGORY_DOT_COLORS = ['#00ffcc', '#ff5e5e', '#a0ff2f', '#7cc4ff', '#ffcc00', '#d896ff'];
+
+        // =========================================================================
+        // 2. 應用程式狀態管理（陣列化結構確保分類改名時順序不跑掉）
+        // =========================================================================
+        // stateCategories 格式: [{ id, name, collapsed, items: [{ id, name, url }] }]
+        let stateCategories = [];
+        let historyStack = [];
+        let redoStack = [];
+        let searchQuery = '';
+        let inspectorVisible = true;
+        let activeInspectorTab = 'json';
+        let uidCounter = 1;
+
+        // 拖曳狀態紀錄
+        let dragContext = null; // { type: 'category' | 'item', catIndex, itemIndex }
+
+        function genId(prefix = 'id') {
+            return `${prefix}_${Date.now()}_${uidCounter++}`;
+        }
+
+        // 將標準 data.json 物件轉為內部陣列狀態
+        function jsonObjectToState(obj) {
+            const list = [];
+            Object.keys(obj).forEach(catName => {
+                const rawItems = Array.isArray(obj[catName]) ? obj[catName] : [];
+                list.push({
+                    id: genId('cat'),
+                    name: String(catName),
+                    collapsed: false,
+                    items: rawItems.map(it => ({
+                        id: genId('item'),
+                        name: it && typeof it.name !== 'undefined' ? String(it.name) : '',
+                        url: it && typeof it.url !== 'undefined' ? String(it.url) : ''
+                    }))
+                });
+            });
+            return list;
+        }
+
+        // 將內部陣列狀態輸出為嚴格符合星盤規範的 JSON 物件
+        function stateToJsonObject(categories = stateCategories) {
+            const result = {};
+            categories.forEach(cat => {
+                const key = cat.name.trim() || '未命名分類';
+                result[key] = cat.items.map(item => ({
+                    name: item.name,
+                    url: item.url
+                }));
+            });
+            return result;
+        }
+
+        function cloneState(categories = stateCategories) {
+            return JSON.parse(JSON.stringify(categories));
+        }
+
+        // 記錄歷史快照（供 Undo / Redo 使用）
+        function pushHistory() {
+            historyStack.push(cloneState());
+            if (historyStack.length > 60) historyStack.shift();
+            redoStack = [];
+            updateUndoRedoButtons();
+        }
+
+        function undo() {
+            if (historyStack.length === 0) return;
+            redoStack.push(cloneState());
+            stateCategories = historyStack.pop();
+            saveToLocalStorage();
+            renderAll();
+            updateUndoRedoButtons();
+            showToast('已復原上一步變更', 'info');
+        }
+
+        function redo() {
+            if (redoStack.length === 0) return;
+            historyStack.push(cloneState());
+            stateCategories = redoStack.pop();
+            saveToLocalStorage();
+            renderAll();
+            updateUndoRedoButtons();
+            showToast('已重做變更', 'info');
+        }
+
+        function updateUndoRedoButtons() {
+            document.getElementById('btn-undo').disabled = historyStack.length === 0;
+            document.getElementById('btn-redo').disabled = redoStack.length === 0;
+        }
+
+        function saveToLocalStorage() {
+            try {
+                const jsonObj = stateToJsonObject();
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(jsonObj));
+                const ind = document.getElementById('autosave-indicator');
+                if (ind) {
+                    ind.textContent = '● 已自動暫存 (' + new Date().toLocaleTimeString('zh-TW', { hour12: false }) + ')';
+                }
+            } catch (err) {
+                console.warn('localStorage 儲存失敗：', err);
+            }
+        }
+
+        // =========================================================================
+        // 3. 資料健檢邏輯（偵測重複名稱、空白欄位、內部錨點）
+        // =========================================================================
+        function analyzeHealth() {
+            const issues = []; // { level: 'warn' | 'info', message, catId, itemId }
+            const itemIssuesMap = new Map(); // itemId -> [{ level, text }]
+            const nameMap = new Map(); // name -> [{ catName, itemId, catId }]
+
+            stateCategories.forEach(cat => {
+                if (cat.items.length === 0) {
+                    issues.push({
+                        level: 'info',
+                        title: `分類「${cat.name}」目前沒有任何連結`,
+                        detail: '星盤側邊欄點開時會顯示空白清單。',
+                        catId: cat.id,
+                        itemId: null
+                    });
+                }
+
+                cat.items.forEach(item => {
+                    const trimmedName = item.name.trim();
+                    const trimmedUrl = item.url.trim();
+
+                    const addBadge = (level, text) => {
+                        if (!itemIssuesMap.has(item.id)) itemIssuesMap.set(item.id, []);
+                        itemIssuesMap.get(item.id).push({ level, text });
+                    };
+
+                    if (!trimmedName) {
+                        issues.push({
+                            level: 'warn',
+                            title: `分類「${cat.name}」有一筆缺少名稱的連結`,
+                            detail: `網址：${trimmedUrl || '(未填寫)'}`,
+                            catId: cat.id,
+                            itemId: item.id
+                        });
+                        addBadge('warn', '名稱空白');
+                    } else {
+                        if (!nameMap.has(trimmedName)) nameMap.set(trimmedName, []);
+                        nameMap.get(trimmedName).push({ catName: cat.name, itemId: item.id, catId: cat.id });
+                    }
+
+                    if (!trimmedUrl) {
+                        issues.push({
+                            level: 'warn',
+                            title: `「${trimmedName || '未命名項目'}」尚未填寫網址`,
+                            detail: `位於分類「${cat.name}」`,
+                            catId: cat.id,
+                            itemId: item.id
+                        });
+                        addBadge('warn', '網址空白');
+                    } else if (trimmedUrl.startsWith('#')) {
+                        issues.push({
+                            level: 'info',
+                            title: `「${trimmedName || '未命名項目'}」使用內部錨點 (${trimmedUrl})`,
+                            detail: `位於分類「${cat.name}」，在星盤中不會開啟外部新分頁。`,
+                            catId: cat.id,
+                            itemId: item.id
+                        });
+                        addBadge('info', '內部錨點');
+                    }
+                });
+            });
+
+            // 檢查重複名稱
+            nameMap.forEach((entries, dupName) => {
+                if (entries.length > 1) {
+                    const where = entries.map(e => `「${e.catName}」`).join('、');
+                    entries.forEach(e => {
+                        if (!itemIssuesMap.has(e.itemId)) itemIssuesMap.set(e.itemId, []);
+                        itemIssuesMap.get(e.itemId).push({ level: 'warn', text: '名稱重複' });
+                    });
+                    issues.push({
+                        level: 'warn',
+                        title: `發現重複的連結名稱：「${dupName}」（共 ${entries.length} 筆）`,
+                        detail: `出現於分類：${where}。容易讓人誤以為新資料沒讀進去！`,
+                        catId: entries[entries.length - 1].catId,
+                        itemId: entries[entries.length - 1].itemId
+                    });
+                }
+            });
+
+            return { issues, itemIssuesMap };
+        }
+
+        // =========================================================================
+        // 4. 畫面渲染核心
+        // =========================================================================
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function syntaxHighlightJson(jsonStr) {
+            const escaped = escapeHtml(jsonStr);
+            return escaped.replace(
+                /("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?)/g,
+                (match) => {
+                    if (/:$/.test(match)) {
+                        return `<span class="json-key">${match}</span>`;
+                    }
+                    return `<span class="json-string">${match}</span>`;
+                }
+            );
+        }
+
+        function renderStatsAndInspector(healthResult) {
+            const totalCats = stateCategories.length;
+            const totalLinks = stateCategories.reduce((acc, c) => acc + c.items.length, 0);
+
+            document.getElementById('stat-categories').textContent = `星系分類：${totalCats}`;
+            document.getElementById('stat-links').textContent = `連結總數：${totalLinks}`;
+
+            const warnCount = healthResult.issues.filter(i => i.level === 'warn').length;
+            const infoCount = healthResult.issues.filter(i => i.level === 'info').length;
+            const statHealthBtn = document.getElementById('stat-health');
+            const tabBadge = document.getElementById('tab-health-badge');
+
+            if (warnCount > 0) {
+                statHealthBtn.className = 'inline-flex items-center gap-1.5 rounded-full border border-amber-400/50 bg-amber-950/70 px-3 py-1 text-xs font-medium text-amber-200 transition hover:brightness-110';
+                statHealthBtn.textContent = `⚠ 發現 ${warnCount} 項注意提醒`;
+                tabBadge.className = 'rounded-full bg-amber-500/25 px-2 py-0.5 text-[11px] font-sans text-amber-200';
+                tabBadge.textContent = String(warnCount + infoCount);
+            } else {
+                statHealthBtn.className = 'inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-950/60 px-3 py-1 text-xs font-medium text-emerald-300 transition hover:brightness-110';
+                statHealthBtn.textContent = infoCount > 0 ? `✓ 格式正確 (${infoCount} 則錨點提示)` : '✓ 資料健檢完美';
+                tabBadge.className = 'rounded-full bg-emerald-500/20 px-2 py-0.5 text-[11px] font-sans text-emerald-300';
+                tabBadge.textContent = String(infoCount);
+            }
+
+            // 更新 JSON 即時預覽（嚴格 4 空白縮排）
+            const formattedJson = JSON.stringify(stateToJsonObject(), null, 4);
+            document.getElementById('json-preview').innerHTML = syntaxHighlightJson(formattedJson);
+
+            // 更新健檢列表
+            const healthListEl = document.getElementById('health-list');
+            if (healthResult.issues.length === 0) {
+                healthListEl.innerHTML = `
+                    <div class="rounded-xl border border-emerald-500/30 bg-emerald-950/30 p-4 text-center">
+                        <div class="text-emerald-300 font-semibold text-sm">✦ 所有星系與連結狀態完美</div>
+                        <p class="text-xs text-slate-400 mt-1">無重複名稱、無空白欄位，隨時可匯出部署。</p>
+                    </div>
+                `;
+            } else {
+                healthListEl.innerHTML = healthResult.issues.map(issue => {
+                    const isWarn = issue.level === 'warn';
+                    const boxStyle = isWarn
+                        ? 'border-amber-400/40 bg-amber-950/35 hover:bg-amber-950/55 text-amber-100'
+                        : 'border-sky-400/30 bg-sky-950/30 hover:bg-sky-950/50 text-sky-100';
+                    const icon = isWarn ? '⚠' : 'ℹ';
+                    return `
+                        <button type="button" onclick="focusTarget('${issue.catId}', '${issue.itemId || ''}')" class="w-full text-left rounded-xl border p-3 transition ${boxStyle}">
+                            <div class="flex items-start gap-2">
+                                <span class="mt-0.5 text-sm">${icon}</span>
+                                <div class="min-w-0 flex-1">
+                                    <div class="text-xs font-semibold leading-snug">${escapeHtml(issue.title)}</div>
+                                    <div class="mt-1 text-[11px] opacity-80 break-all">${escapeHtml(issue.detail)}</div>
+                                </div>
+                            </div>
+                        </button>
+                    `;
+                }).join('');
+            }
+        }
+
+        function renderCategories(healthResult) {
+            const container = document.getElementById('categories-container');
+            const q = searchQuery.trim().toLowerCase();
+
+            if (stateCategories.length === 0) {
+                container.innerHTML = `
+                    <div class="astrolabe-panel rounded-2xl p-10 text-center">
+                        <p class="font-serif text-lg text-[#f3e3b3]">目前尚無任何星系分類</p>
+                        <p class="mt-1 text-xs text-slate-400">請從上方輸入新分類名稱建立，或點擊「重置預設」載入範例資料。</p>
+                    </div>
+                `;
+                return;
+            }
+
+            let html = '';
+            let visibleCategoryCount = 0;
+
+            stateCategories.forEach((cat, catIndex) => {
+                const dotColor = CATEGORY_DOT_COLORS[catIndex % CATEGORY_DOT_COLORS.length];
+                const catMatches = !q || cat.name.toLowerCase().includes(q);
+
+                // 篩選符合搜尋的項目
+                const filteredItemsWithIdx = cat.items
+                    .map((item, idx) => ({ item, idx }))
+                    .filter(({ item }) => {
+                        if (!q || catMatches) return true;
+                        return item.name.toLowerCase().includes(q) || item.url.toLowerCase().includes(q);
+                    });
+
+                if (q && !catMatches && filteredItemsWithIdx.length === 0) {
+                    return; // 搜尋時隱藏無關分類
+                }
+                visibleCategoryCount++;
+
+                const isCollapsed = q ? false : cat.collapsed;
+
+                html += `
+                <section id="card-${cat.id}"
+                    data-cat-index="${catIndex}"
+                    ondragover="handleCategoryDragOver(event, ${catIndex})"
+                    ondragleave="handleCategoryDragLeave(event)"
+                    ondrop="handleCategoryDrop(event, ${catIndex})"
+                    class="astrolabe-panel rounded-2xl overflow-hidden transition">
+
+                    <!-- 分類標題列 -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#d4af37]/20 bg-[#081022]/85 px-4 py-3"
+                         draggable="true"
+                         ondragstart="handleCategoryDragStart(event, ${catIndex})"
+                         ondragend="handleDragEnd(event)">
+
+                        <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                            <!-- 分類拖曳把手 -->
+                            <span class="cursor-grab active:cursor-grabbing text-[#d4af37]/60 hover:text-[#f3e3b3] p-1" title="拖曳調整分類順序">
+                                <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+                                    <path d="M7 4a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm0 6a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm0 6a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm9-12a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm0 6a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm0 6a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0z"/>
+                                </svg>
+                            </span>
+
+                            <!-- 展開/收合按鈕 -->
+                            <button type="button" onclick="toggleCategoryCollapse(${catIndex})" class="rounded-lg p-1 text-[#f3e3b3] hover:bg-white/10 transition" title="${isCollapsed ? '展開分類' : '收合分類'}">
+                                <svg class="h-4 w-4 transition-transform duration-200 ${isCollapsed ? '-rotate-90' : 'rotate-0'}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                                </svg>
+                            </button>
+
+                            <!-- 星系代表色光點 -->
+                            <span class="h-3 w-3 rounded-full shrink-0" style="background:${dotColor}; box-shadow: 0 0 10px ${dotColor};"></span>
+
+                            <!-- 直接編輯分類名稱 -->
+                            <input type="text"
+                                value="${escapeHtml(cat.name)}"
+                                aria-label="分類名稱"
+                                onchange="renameCategory(${catIndex}, this.value, this)"
+                                class="font-serif text-base sm:text-lg font-bold tracking-wider text-[#f3e3b3] bg-transparent border border-transparent hover:border-[#d4af37]/35 focus:border-[#d4af37] focus:bg-[#050916] rounded-lg px-2 py-0.5 min-w-[110px] max-w-[240px] focus:outline-none transition"
+                                title="點擊直接修改分類名稱（自動保留順序與所有連結）"
+                            />
+
+                            <span class="rounded-full bg-[#d4af37]/15 border border-[#d4af37]/30 px-2.5 py-0.5 text-xs text-[#f3e3b3] shrink-0">
+                                ${cat.items.length} 筆
+                            </span>
+                        </div>
+
+                        <!-- 分類操作按鈕群 -->
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <button type="button" onclick="addLinkItem(${catIndex}, 'top')" class="ghost-gold-btn rounded-lg px-2.5 py-1 text-xs flex items-center gap-1" title="在此分類最上方新增連結">
+                                <span>＋新增於頂部</span>
+                            </button>
+                            <button type="button" onclick="moveCategory(${catIndex}, -1)" ${catIndex === 0 ? 'disabled' : ''} class="ghost-gold-btn rounded-lg p-1.5" title="分類上移">
+                                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/></svg>
+                            </button>
+                            <button type="button" onclick="moveCategory(${catIndex}, 1)" ${catIndex === stateCategories.length - 1 ? 'disabled' : ''} class="ghost-gold-btn rounded-lg p-1.5" title="分類下移">
+                                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                            </button>
+                            <button type="button" onclick="confirmDeleteCategory(${catIndex})" class="rounded-lg border border-rose-500/30 bg-rose-950/40 p-1.5 text-rose-300 hover:bg-rose-600 hover:text-white transition" title="刪除此分類">
+                                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 連結項目清單 -->
+                    <div class="${isCollapsed ? 'hidden' : 'block'} p-3.5 sm:p-4 space-y-2.5">
+                        ${filteredItemsWithIdx.length === 0 ? `
+                            <div class="rounded-xl border border-dashed border-[#d4af37]/25 py-6 text-center text-xs text-slate-400">
+                                ${q ? '此分類中沒有符合搜尋條件的連結' : '尚無連結項目，點擊下方按鈕或將其他分類的連結拖曳至此'}
+                            </div>
+                        ` : filteredItemsWithIdx.map(({ item, idx }) => {
+                            const badges = healthResult.itemIssuesMap.get(item.id) || [];
+                            const badgesHtml = badges.map(b => {
+                                const cls = b.level === 'warn'
+                                    ? 'border-amber-400/50 bg-amber-500/20 text-amber-200'
+                                    : 'border-sky-400/40 bg-sky-500/15 text-sky-200';
+                                return `<span class="rounded-md border px-1.5 py-0.5 text-[11px] font-medium ${cls}">${escapeHtml(b.text)}</span>`;
+                            }).join('');
+
+                            // 跨分類移動選單
+                            const moveOptions = stateCategories.map((targetCat, tIdx) => {
+                                if (tIdx === catIndex) return '';
+                                return `<option value="${tIdx}">移至：${escapeHtml(targetCat.name)}</option>`;
+                            }).join('');
+
+                            return `
+                            <div id="row-${item.id}"
+                                 draggable="true"
+                                 ondragstart="handleItemDragStart(event, ${catIndex}, ${idx})"
+                                 ondragover="handleItemDragOver(event, ${catIndex}, ${idx})"
+                                 ondragleave="handleItemDragLeave(event)"
+                                 ondrop="handleItemDrop(event, ${catIndex}, ${idx})"
+                                 ondragend="handleDragEnd(event)"
+                                 class="astrolabe-card rounded-xl p-2.5 sm:p-3 flex flex-col gap-2.5 xl:flex-row xl:items-center">
+
+                                <!-- 序號與拖曳把手 -->
+                                <div class="flex items-center justify-between xl:justify-start gap-2">
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="cursor-grab active:cursor-grabbing text-slate-400 hover:text-[#f3e3b3] p-1" title="按住拖曳排序，或跨分類搬移">
+                                            <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+                                                <path d="M7 4a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm0 6a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm0 6a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm9-12a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm0 6a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm0 6a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0z"/>
+                                            </svg>
+                                        </span>
+                                        <span class="inline-flex h-6 min-w-[1.6rem] items-center justify-center rounded-md bg-[#d4af37]/15 px-1.5 font-mono text-xs text-[#f3e3b3]">
+                                            ${idx + 1}
+                                        </span>
+                                        ${badgesHtml ? `<div class="flex flex-wrap gap-1 ml-1">${badgesHtml}</div>` : ''}
+                                    </div>
+
+                                    <!-- 手機版操作列顯示在右上 -->
+                                    <div class="flex xl:hidden items-center gap-1">
+                                        <button type="button" onclick="moveItem(${catIndex}, ${idx}, -1)" ${idx === 0 ? 'disabled' : ''} class="ghost-gold-btn rounded-lg p-1" title="上移">
+                                            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/></svg>
+                                        </button>
+                                        <button type="button" onclick="moveItem(${catIndex}, ${idx}, 1)" ${idx === cat.items.length - 1 ? 'disabled' : ''} class="ghost-gold-btn rounded-lg p-1" title="下移">
+                                            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                                        </button>
+                                        <button type="button" onclick="testOpenUrl(${catIndex}, ${idx})" class="ghost-gold-btn rounded-lg p-1" title="開啟測試連結">
+                                            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                                        </button>
+                                        <button type="button" onclick="deleteLinkItem(${catIndex}, ${idx})" class="rounded-lg border border-rose-500/30 bg-rose-950/40 p-1 text-rose-300 hover:bg-rose-600 hover:text-white" title="刪除">
+                                            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- 名稱與網址行內編輯欄 -->
+                                <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 flex-1">
+                                    <div class="sm:col-span-4">
+                                        <input id="name-${item.id}"
+                                            type="text"
+                                            value="${escapeHtml(item.name)}"
+                                            placeholder="顯示名稱 (例如：乘法練習)"
+                                            onfocus="recordBeforeInlineEdit(this)"
+                                            oninput="updateItemFieldLive(${catIndex}, ${idx}, 'name', this.value)"
+                                            onblur="commitInlineEdit(this)"
+                                            class="void-input w-full rounded-lg px-2.5 py-1.5 text-sm font-medium"
+                                        />
+                                    </div>
+                                    <div class="sm:col-span-8">
+                                        <input id="url-${item.id}"
+                                            type="text"
+                                            value="${escapeHtml(item.url)}"
+                                            placeholder="連結網址 (https://... 或 #錨點)"
+                                            onfocus="recordBeforeInlineEdit(this)"
+                                            oninput="updateItemFieldLive(${catIndex}, ${idx}, 'url', this.value)"
+                                            onblur="commitInlineEdit(this)"
+                                            class="void-input w-full rounded-lg px-2.5 py-1.5 font-mono text-xs"
+                                        />
+                                    </div>
+                                </div>
+
+                                <!-- 桌面版右側操作按鈕群 -->
+                                <div class="hidden xl:flex items-center gap-1.5 shrink-0">
+                                    <button type="button" onclick="moveItem(${catIndex}, ${idx}, -1)" ${idx === 0 ? 'disabled' : ''} class="ghost-gold-btn rounded-lg p-1.5" title="上移一格">
+                                        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/></svg>
+                                    </button>
+                                    <button type="button" onclick="moveItem(${catIndex}, ${idx}, 1)" ${idx === cat.items.length - 1 ? 'disabled' : ''} class="ghost-gold-btn rounded-lg p-1.5" title="下移一格">
+                                        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                                    </button>
+
+                                    ${stateCategories.length > 1 ? `
+                                    <select onchange="moveItemToCategory(${catIndex}, ${idx}, this.value); this.selectedIndex = 0;" class="void-input rounded-lg px-2 py-1.5 text-xs text-[#f3e3b3] cursor-pointer max-w-[105px]" title="搬移至其他分類">
+                                        <option value="">搬移分類...</option>
+                                        ${moveOptions}
+                                    </select>
+                                    ` : ''}
+
+                                    <button type="button" onclick="testOpenUrl(${catIndex}, ${idx})" class="ghost-gold-btn rounded-lg p-1.5" title="在新分頁開啟測試此連結">
+                                        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                                    </button>
+
+                                    <button type="button" onclick="deleteLinkItem(${catIndex}, ${idx})" class="rounded-lg border border-rose-500/30 bg-rose-950/40 p-1.5 text-rose-300 hover:bg-rose-600 hover:text-white transition" title="刪除此連結">
+                                        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                                    </button>
+                                </div>
+
+                                ${stateCategories.length > 1 ? `
+                                <!-- 手機版跨分類選單 -->
+                                <div class="flex xl:hidden justify-end">
+                                    <select onchange="moveItemToCategory(${catIndex}, ${idx}, this.value); this.selectedIndex = 0;" class="void-input rounded-lg px-2.5 py-1 text-xs text-[#f3e3b3]">
+                                        <option value="">搬移至其他分類...</option>
+                                        ${moveOptions}
+                                    </select>
+                                </div>
+                                ` : ''}
+                            </div>
+                            `;
+                        }).join('')}
+
+                        <!-- 分類底部新增連結按鈕 -->
+                        <div class="pt-1">
+                            <button type="button" onclick="addLinkItem(${catIndex}, 'bottom')" class="w-full rounded-xl border border-dashed border-[#d4af37]/40 bg-[#d4af37]/5 py-2.5 text-xs sm:text-sm font-medium text-[#f3e3b3] hover:bg-[#d4af37]/15 hover:border-[#d4af37] transition flex items-center justify-center gap-1.5">
+                                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                                <span>在「${escapeHtml(cat.name)}」底部新增連結</span>
+                            </button>
+                        </div>
+                    </div>
+                </section>
+                `;
+            });
+
+            if (visibleCategoryCount === 0 && q) {
+                html = `
+                    <div class="astrolabe-panel rounded-2xl p-10 text-center">
+                        <p class="font-serif text-lg text-[#f3e3b3]">找不到符合「${escapeHtml(searchQuery)}」的分類或連結</p>
+                        <button type="button" onclick="clearSearch()" class="mt-3 ghost-gold-btn rounded-xl px-4 py-1.5 text-xs">清除搜尋條件</button>
+                    </div>
+                `;
+            }
+
+            container.innerHTML = html;
+        }
+
+        function renderAll() {
+            const healthResult = analyzeHealth();
+            renderStatsAndInspector(healthResult);
+            renderCategories(healthResult);
+        }
+
+        // =========================================================================
+        // 5. 分類與連結增刪修邏輯
+        // =========================================================================
+        function handleAddCategory(event) {
+            event.preventDefault();
+            const input = document.getElementById('new-category-input');
+            const name = input.value.trim();
+            if (!name) {
+                showToast('請輸入要新增的星系分類名稱', 'warn');
+                input.focus();
+                return;
+            }
+            if (stateCategories.some(c => c.name === name)) {
+                showToast(`分類「${name}」已經存在，請使用其他名稱`, 'warn');
+                input.select();
+                return;
+            }
+
+            pushHistory();
+            const newCat = {
+                id: genId('cat'),
+                name,
+                collapsed: false,
+                items: [
+                    { id: genId('item'), name: '', url: '' }
+                ]
+            };
+            stateCategories.push(newCat);
+            input.value = '';
+            saveToLocalStorage();
+            renderAll();
+            showToast(`已新增星系分類「${name}」`, 'success');
+
+            setTimeout(() => {
+                const firstItem = newCat.items[0];
+                const el = document.getElementById(`name-${firstItem.id}`);
+                if (el) {
+                    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    el.focus();
+                }
+            }, 60);
+        }
+
+        function renameCategory(catIndex, rawNewName, inputEl) {
+            const newName = rawNewName.trim();
+            const currentCat = stateCategories[catIndex];
+            if (!currentCat) return;
+
+            if (!newName) {
+                showToast('分類名稱不可為空白', 'warn');
+                inputEl.value = currentCat.name;
+                return;
+            }
+            if (stateCategories.some((c, i) => i !== catIndex && c.name === newName)) {
+                showToast(`已存在同名分類「${newName}」，請換一個名稱`, 'warn');
+                inputEl.value = currentCat.name;
+                return;
+            }
+            if (newName === currentCat.name) return;
+
+            pushHistory();
+            const oldName = currentCat.name;
+            currentCat.name = newName;
+            saveToLocalStorage();
+            renderAll();
+            showToast(`分類「${oldName}」已更名為「${newName}」`, 'success');
+        }
+
+        function moveCategory(catIndex, direction) {
+            const targetIdx = catIndex + direction;
+            if (targetIdx < 0 || targetIdx >= stateCategories.length) return;
+            pushHistory();
+            const temp = stateCategories[catIndex];
+            stateCategories[catIndex] = stateCategories[targetIdx];
+            stateCategories[targetIdx] = temp;
+            saveToLocalStorage();
+            renderAll();
+        }
+
+        function toggleCategoryCollapse(catIndex) {
+            stateCategories[catIndex].collapsed = !stateCategories[catIndex].collapsed;
+            renderAll();
+        }
+
+        function expandAllCategories(expand) {
+            stateCategories.forEach(c => { c.collapsed = !expand; });
+            renderAll();
+        }
+
+        function confirmDeleteCategory(catIndex) {
+            const cat = stateCategories[catIndex];
+            if (!cat) return;
+            openConfirmModal(
+                `刪除星系分類「${cat.name}」？`,
+                `此分類目前包含 ${cat.items.length} 筆連結項目。刪除後仍可透過上方「復原 (Ctrl+Z)」按鈕救回。`,
+                '確定刪除分類',
+                () => {
+                    pushHistory();
+                    stateCategories.splice(catIndex, 1);
+                    saveToLocalStorage();
+                    renderAll();
+                    showToast(`已刪除分類「${cat.name}」`, 'warn', true);
+                }
+            );
+        }
+
+        // 新增單筆連結
+        function addLinkItem(catIndex, position = 'bottom') {
+            const cat = stateCategories[catIndex];
+            if (!cat) return;
+            pushHistory();
+            cat.collapsed = false;
+            const newItem = { id: genId('item'), name: '', url: '' };
+            if (position === 'top') {
+                cat.items.unshift(newItem);
+            } else {
+                cat.items.push(newItem);
+            }
+            saveToLocalStorage();
+            renderAll();
+
+            setTimeout(() => {
+                const input = document.getElementById(`name-${newItem.id}`);
+                if (input) {
+                    input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    input.focus();
+                }
+            }, 50);
+        }
+
+        // 行內編輯即時同步（不重新渲染整個 DOM 以免打斷中文輸入法選字）
+        let inlineSnapshotBeforeFocus = null;
+        let inlineInitialValue = '';
+
+        function recordBeforeInlineEdit(inputEl) {
+            inlineSnapshotBeforeFocus = cloneState();
+            inlineInitialValue = inputEl.value;
+        }
+
+        function updateItemFieldLive(catIndex, itemIndex, field, value) {
+            const cat = stateCategories[catIndex];
+            if (!cat || !cat.items[itemIndex]) return;
+            cat.items[itemIndex][field] = value;
+            saveToLocalStorage();
+            const healthResult = analyzeHealth();
+            renderStatsAndInspector(healthResult);
+        }
+
+        function commitInlineEdit(inputEl) {
+            if (inlineSnapshotBeforeFocus && inputEl.value !== inlineInitialValue) {
+                historyStack.push(inlineSnapshotBeforeFocus);
+                if (historyStack.length > 60) historyStack.shift();
+                redoStack = [];
+                updateUndoRedoButtons();
+                renderAll(); // 失焦時更新健檢小標籤
+            }
+            inlineSnapshotBeforeFocus = null;
+        }
+
+        function moveItem(catIndex, itemIndex, direction) {
+            const cat = stateCategories[catIndex];
+            if (!cat) return;
+            const targetIdx = itemIndex + direction;
+            if (targetIdx < 0 || targetIdx >= cat.items.length) return;
+
+            pushHistory();
+            const temp = cat.items[itemIndex];
+            cat.items[itemIndex] = cat.items[targetIdx];
+            cat.items[targetIdx] = temp;
+            saveToLocalStorage();
+            renderAll();
+        }
+
+        function moveItemToCategory(fromCatIdx, itemIdx, toCatIdxStr) {
+            if (toCatIdxStr === '') return;
+            const toCatIdx = Number(toCatIdxStr);
+            if (isNaN(toCatIdx) || fromCatIdx === toCatIdx) return;
+
+            const fromCat = stateCategories[fromCatIdx];
+            const toCat = stateCategories[toCatIdx];
+            if (!fromCat || !toCat) return;
+
+            pushHistory();
+            const [moved] = fromCat.items.splice(itemIdx, 1);
+            toCat.collapsed = false;
+            toCat.items.push(moved);
+            saveToLocalStorage();
+            renderAll();
+            showToast(`已將「${moved.name || '未命名連結'}」移至「${toCat.name}」`, 'success', true);
+        }
+
+        function deleteLinkItem(catIndex, itemIndex) {
+            const cat = stateCategories[catIndex];
+            if (!cat || !cat.items[itemIndex]) return;
+            pushHistory();
+            const [removed] = cat.items.splice(itemIndex, 1);
+            saveToLocalStorage();
+            renderAll();
+            showToast(`已刪除「${removed.name || '未命名連結'}」`, 'warn', true);
+        }
+
+        function testOpenUrl(catIndex, itemIndex) {
+            const item = stateCategories[catIndex]?.items[itemIndex];
+            if (!item) return;
+            const url = item.url.trim();
+            if (!url) {
+                showToast('此項目尚未填寫網址', 'warn');
+                return;
+            }
+            if (url.startsWith('#')) {
+                showToast(`「${url}」為內部錨點，在星盤網頁中不會開啟外部新分頁`, 'info');
+                return;
+            }
+            window.open(url, '_blank', 'noopener,noreferrer');
+        }
+
+        // 點擊健檢項目快速定位並閃爍提示
+        function focusTarget(catId, itemId) {
+            const cat = stateCategories.find(c => c.id === catId);
+            if (cat && cat.collapsed) {
+                cat.collapsed = false;
+                renderAll();
+            }
+            setTimeout(() => {
+                const targetEl = itemId
+                    ? document.getElementById(`row-${itemId}`)
+                    : document.getElementById(`card-${catId}`);
+                if (targetEl) {
+                    targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    targetEl.classList.add('ring-2', 'ring-[#d4af37]');
+                    setTimeout(() => targetEl.classList.remove('ring-2', 'ring-[#d4af37]'), 1800);
+                    if (itemId) {
+                        const nameInput = document.getElementById(`name-${itemId}`);
+                        if (nameInput) nameInput.focus();
+                    }
+                }
+            }, 60);
+        }
+
+        // =========================================================================
+        // 6. 拖曳排序 (Drag & Drop) 支援分類排序與跨分類連結搬移
+        // =========================================================================
+        function handleCategoryDragStart(event, catIndex) {
+            if (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(event.target.tagName)) {
+                event.preventDefault();
+                return;
+            }
+            dragContext = { type: 'category', catIndex };
+            event.dataTransfer.effectAllowed = 'move';
+            event.currentTarget.closest('section')?.classList.add('dragging-item');
+        }
+
+        function handleItemDragStart(event, catIndex, itemIndex) {
+            if (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(event.target.tagName)) {
+                event.preventDefault();
+                return;
+            }
+            event.stopPropagation();
+            dragContext = { type: 'item', catIndex, itemIndex };
+            event.dataTransfer.effectAllowed = 'move';
+            event.currentTarget.classList.add('dragging-item');
+        }
+
+        function handleItemDragOver(event, targetCatIndex, targetItemIndex) {
+            if (!dragContext || dragContext.type !== 'item') return;
+            event.preventDefault();
+            event.stopPropagation();
+            const row = event.currentTarget;
+            const rect = row.getBoundingClientRect();
+            const isTopHalf = (event.clientY - rect.top) < rect.height / 2;
+            row.classList.toggle('drag-over-top', isTopHalf);
+            row.classList.toggle('drag-over-bottom', !isTopHalf);
+        }
+
+        function handleItemDragLeave(event) {
+            event.currentTarget.classList.remove('drag-over-top', 'drag-over-bottom');
+        }
+
+        function handleItemDrop(event, targetCatIndex, targetItemIndex) {
+            if (!dragContext || dragContext.type !== 'item') return;
+            event.preventDefault();
+            event.stopPropagation();
+            const row = event.currentTarget;
+            const rect = row.getBoundingClientRect();
+            const insertBefore = (event.clientY - rect.top) < rect.height / 2;
+            row.classList.remove('drag-over-top', 'drag-over-bottom');
+
+            const { catIndex: fromCatIdx, itemIndex: fromItemIdx } = dragContext;
+            dragContext = null;
+
+            if (fromCatIdx === targetCatIndex && fromItemIdx === targetItemIndex) return;
+
+            pushHistory();
+            const [movedItem] = stateCategories[fromCatIdx].items.splice(fromItemIdx, 1);
+
+            let destIndex = targetItemIndex;
+            if (fromCatIdx === targetCatIndex && fromItemIdx < targetItemIndex) {
+                destIndex -= 1;
+            }
+            if (!insertBefore) destIndex += 1;
+
+            stateCategories[targetCatIndex].items.splice(destIndex, 0, movedItem);
+            saveToLocalStorage();
+            renderAll();
+        }
+
+        function handleCategoryDragOver(event, targetCatIndex) {
+            if (!dragContext) return;
+            event.preventDefault();
+            event.currentTarget.classList.add('drag-over-category');
+        }
+
+        function handleCategoryDragLeave(event) {
+            event.currentTarget.classList.remove('drag-over-category');
+        }
+
+        function handleCategoryDrop(event, targetCatIndex) {
+            event.currentTarget.classList.remove('drag-over-category');
+            if (!dragContext) return;
+            event.preventDefault();
+
+            if (dragContext.type === 'category') {
+                const fromIdx = dragContext.catIndex;
+                dragContext = null;
+                if (fromIdx === targetCatIndex) return;
+                pushHistory();
+                const [movedCat] = stateCategories.splice(fromIdx, 1);
+                stateCategories.splice(targetCatIndex, 0, movedCat);
+                saveToLocalStorage();
+                renderAll();
+            } else if (dragContext.type === 'item') {
+                // 拖曳連結直接放到某個分類卡片空白處（加到該分類最後一筆）
+                const { catIndex: fromCatIdx, itemIndex: fromItemIdx } = dragContext;
+                dragContext = null;
+                if (fromCatIdx === targetCatIndex) return;
+                pushHistory();
+                const [movedItem] = stateCategories[fromCatIdx].items.splice(fromItemIdx, 1);
+                stateCategories[targetCatIndex].collapsed = false;
+                stateCategories[targetCatIndex].items.push(movedItem);
+                saveToLocalStorage();
+                renderAll();
+                showToast(`已搬移至「${stateCategories[targetCatIndex].name}」`, 'success');
+            }
+        }
+
+        function handleDragEnd() {
+            dragContext = null;
+            document.querySelectorAll('.dragging-item, .drag-over-top, .drag-over-bottom, .drag-over-category').forEach(el => {
+                el.classList.remove('dragging-item', 'drag-over-top', 'drag-over-bottom', 'drag-over-category');
+            });
+        }
+
+        // =========================================================================
+        // 7. 搜尋、右側面板切換
+        // =========================================================================
+        function handleSearch(val) {
+            searchQuery = val;
+            const clearBtn = document.getElementById('clear-search-btn');
+            clearBtn.classList.toggle('hidden', !val);
+            clearBtn.classList.toggle('flex', Boolean(val));
+            renderAll();
+        }
+
+        function clearSearch() {
+            const input = document.getElementById('search-input');
+            input.value = '';
+            handleSearch('');
+        }
+
+        function switchInspectorTab(tab) {
+            activeInspectorTab = tab;
+            const isJson = tab === 'json';
+            document.getElementById('panel-json').classList.toggle('hidden', !isJson);
+            document.getElementById('panel-health').classList.toggle('hidden', isJson);
+
+            document.getElementById('tab-json').className = isJson
+                ? 'flex-1 py-3 text-xs sm:text-sm font-serif font-bold tracking-wider border-b-2 border-[#d4af37] text-[#f3e3b3] bg-amber-500/10 transition'
+                : 'flex-1 py-3 text-xs sm:text-sm font-serif font-bold tracking-wider border-b-2 border-transparent text-slate-400 hover:text-[#f3e3b3] transition';
+
+            document.getElementById('tab-health').className = !isJson
+                ? 'flex-1 py-3 text-xs sm:text-sm font-serif font-bold tracking-wider border-b-2 border-[#d4af37] text-[#f3e3b3] bg-amber-500/10 transition flex items-center justify-center gap-1.5'
+                : 'flex-1 py-3 text-xs sm:text-sm font-serif font-bold tracking-wider border-b-2 border-transparent text-slate-400 hover:text-[#f3e3b3] transition flex items-center justify-center gap-1.5';
+        }
+
+        function toggleRightPanel(tab) {
+            if (!inspectorVisible) toggleInspectorVisibility();
+            switchInspectorTab(tab);
+            if (window.innerWidth < 1024) {
+                document.getElementById('inspector-column').scrollIntoView({ behavior: 'smooth' });
+            }
+        }
+
+        function toggleInspectorVisibility() {
+            inspectorVisible = !inspectorVisible;
+            const inspectorCol = document.getElementById('inspector-column');
+            const editorCol = document.getElementById('editor-column');
+            const btnText = document.getElementById('toggle-inspector-text');
+
+            if (inspectorVisible) {
+                inspectorCol.classList.remove('hidden');
+                editorCol.className = 'lg:col-span-7 xl:col-span-8 space-y-5';
+                btnText.textContent = '隱藏 JSON 預覽';
+            } else {
+                inspectorCol.classList.add('hidden');
+                editorCol.className = 'lg:col-span-12 space-y-5';
+                btnText.textContent = '顯示 JSON 預覽';
+            }
+        }
+
+        // =========================================================================
+        // 8. 匯入、語法解析診斷、自動修復、匯出與複製
+        // =========================================================================
+        function validatePortfolioSchema(parsed) {
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+                throw new Error('最外層結構必須是 JSON 物件 { "分類名稱": [ ... ] }');
+            }
+            Object.keys(parsed).forEach(cat => {
+                if (!Array.isArray(parsed[cat])) {
+                    throw new Error(`分類「${cat}」的值必須是陣列 [ { "name": "...", "url": "..." } ]`);
+                }
+            });
+            return true;
+        }
+
+        function importValidatedObject(obj, sourceLabel = '檔案') {
+            validatePortfolioSchema(obj);
+            pushHistory();
+            stateCategories = jsonObjectToState(obj);
+            saveToLocalStorage();
+            renderAll();
+            const count = stateCategories.reduce((s, c) => s + c.items.length, 0);
+            showToast(`成功自${sourceLabel}匯入 ${stateCategories.length} 個分類、共 ${count} 筆連結！`, 'success');
+        }
+
+        // 檔案選擇匯入
+        function handleFileSelect(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            readJsonFile(file);
+            event.target.value = '';
+        }
+
+        function readJsonFile(file) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const rawText = String(e.target?.result || '');
+                try {
+                    const parsed = JSON.parse(rawText);
+                    importValidatedObject(parsed, `「${file.name}」`);
+                } catch (err) {
+                    // 若檔案有語法錯誤，自動打開貼上視窗並顯示錯誤定位與一鍵修復按鈕
+                    openPasteModal(rawText);
+                    showPasteError(rawText, err);
+                    showToast('檔案含有 JSON 語法錯誤，已開啟修復診斷視窗', 'warn');
+                }
+            };
+            reader.readAsText(file, 'UTF-8');
+        }
+
+        // 貼上 JSON 彈窗與錯誤定位
+        function openPasteModal(prefill = '') {
+            const modal = document.getElementById('paste-modal');
+            const textarea = document.getElementById('paste-textarea');
+            document.getElementById('paste-error-box').classList.add('hidden');
+            textarea.value = prefill;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            setTimeout(() => textarea.focus(), 50);
+        }
+
+        function closePasteModal() {
+            const modal = document.getElementById('paste-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function showPasteError(rawText, error) {
+            const box = document.getElementById('paste-error-box');
+            const detail = document.getElementById('paste-error-detail');
+            let msg = error.message || String(error);
+
+            // 嘗試解析 V8 JSON.parse 的 position 計算第幾行
+            const posMatch = msg.match(/position\s+(\d+)/i);
+            if (posMatch) {
+                const pos = Number(posMatch[1]);
+                const upToPos = rawText.slice(0, pos);
+                const lines = upToPos.split('\n');
+                const lineNum = lines.length;
+                const colNum = lines[lines.length - 1].length + 1;
+                const snippet = rawText.split('\n')[lineNum - 1] || '';
+                msg += `\n→ 錯誤大約位於第 ${lineNum} 行、第 ${colNum} 字元：\n${snippet.trim()}`;
+            }
+
+            detail.textContent = msg;
+            box.classList.remove('hidden');
+        }
+
+        function applyPastedJson() {
+            const raw = document.getElementById('paste-textarea').value.trim();
+            if (!raw) {
+                showToast('請先貼上 JSON 文字內容', 'warn');
+                return;
+            }
+            try {
+                const parsed = JSON.parse(raw);
+                importValidatedObject(parsed, '貼上的 JSON');
+                closePasteModal();
+            } catch (err) {
+                showPasteError(raw, err);
+            }
+        }
+
+        // 自動修復常見手改 JSON 錯誤（如物件/陣列結尾多餘逗號、BOM、單行註解）
+        function autoRepairPastedJson() {
+            const textarea = document.getElementById('paste-textarea');
+            let fixed = textarea.value
+                .replace(/^\uFEFF/, '')
+                // 移除單行 // 註解（避開網址內的 https://）
+                .replace(/(^|\s)\/\/.*$/gm, '$1')
+                // 將常見誤打的全形雙引號與全形逗號轉半形
+                .replace(/[“”]/g, '"')
+                .replace(/，(\s*[\r\n])/g, ',$1')
+                // 移除陣列或物件結尾前多餘的逗號 `, ]` 或 `, }`
+                .replace(/,(\s*[}\]])/g, '$1');
+
+            textarea.value = fixed;
+            try {
+                const parsed = JSON.parse(fixed);
+                validatePortfolioSchema(parsed);
+                textarea.value = JSON.stringify(parsed, null, 4);
+                document.getElementById('paste-error-box').classList.add('hidden');
+                showToast('已自動修復語法錯誤！點擊「驗證並匯入資料」即可套用', 'success');
+            } catch (err) {
+                showPasteError(fixed, err);
+                showToast('仍有部分語法需手動調整，請參考紅框提示行號', 'warn');
+            }
+        }
+
+        // 嘗試讀取同目錄下的 data.json
+        function fetchSameDirJson() {
+            fetch('data.json?t=' + Date.now(), { cache: 'no-store' })
+                .then(res => {
+                    if (!res.ok) throw new Error('HTTP ' + res.status);
+                    return res.json();
+                })
+                .then(data => {
+                    importValidatedObject(data, '同目錄 data.json');
+                })
+                .catch(() => {
+                    showToast('無法讀取同目錄 data.json（若直接雙擊開檔屬正常現象，請改用「匯入檔案」或拖曳檔案進視窗）', 'warn');
+                });
+        }
+
+        // 重置為預設資料
+        function confirmResetDefault() {
+            openConfirmModal(
+                '重置為星盤預設資料？',
+                '將會載入「工具、小遊戲、教具」三組預設資料。目前的變更仍可按「復原」退回。',
+                '確定重置',
+                () => {
+                    importValidatedObject(DEFAULT_PORTFOLIO_DATA, '預設星盤資料');
+                }
+            );
+        }
+
+        // 複製 JSON 至剪貼簿（相容 iframe 與一般瀏覽器）
+        function copyJsonToClipboard() {
+            const formatted = JSON.stringify(stateToJsonObject(), null, 4);
+            const tempArea = document.createElement('textarea');
+            tempArea.value = formatted;
+            tempArea.style.position = 'fixed';
+            tempArea.style.opacity = '0';
+            document.body.appendChild(tempArea);
+            tempArea.select();
+            try {
+                document.execCommand('copy');
+                showToast('已複製標準格式 data.json 至剪貼簿！', 'success');
+            } catch (err) {
+                showToast('複製失敗，請從右側預覽區手動全選複製', 'warn');
+            } finally {
+                document.body.removeChild(tempArea);
+            }
+        }
+
+        // 一鍵匯出下載 data.json
+        function exportDataJson() {
+            const formatted = JSON.stringify(stateToJsonObject(), null, 4) + '\n';
+            const blob = new Blob([formatted], { type: 'application/json;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'data.json';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('已匯出標準 UTF-8 格式的 data.json！直接覆蓋上傳即可生效', 'success');
+        }
+
+        // =========================================================================
+        // 9. 確認彈窗與 Toast 通知系統
+        // =========================================================================
+        let confirmCallback = null;
+
+        function openConfirmModal(title, message, okLabel, onConfirm) {
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+            const okBtn = document.getElementById('confirm-ok-btn');
+            okBtn.textContent = okLabel || '確定';
+            confirmCallback = onConfirm;
+            okBtn.onclick = () => {
+                const fn = confirmCallback;
+                closeConfirmModal();
+                if (typeof fn === 'function') fn();
+            };
+            const modal = document.getElementById('confirm-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeConfirmModal() {
+            const modal = document.getElementById('confirm-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            confirmCallback = null;
+        }
+
+        function showToast(message, type = 'info', showUndoBtn = false) {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const colorMap = {
+                success: 'border-emerald-400/50 bg-[#091926]/95 text-emerald-100',
+                warn: 'border-amber-400/60 bg-[#1c1408]/95 text-amber-100',
+                info: 'border-[#d4af37]/50 bg-[#0b1528]/95 text-[#f3e3b3]'
+            };
+            toast.className = `pointer-events-auto flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs sm:text-sm shadow-2xl backdrop-blur-md transition duration-300 ${colorMap[type] || colorMap.info}`;
+
+            const textSpan = document.createElement('span');
+            textSpan.className = 'leading-snug';
+            textSpan.textContent = message;
+            toast.appendChild(textSpan);
+
+            if (showUndoBtn && historyStack.length > 0) {
+                const undoBtn = document.createElement('button');
+                undoBtn.type = 'button';
+                undoBtn.className = 'shrink-0 rounded-lg border border-[#d4af37]/50 bg-[#d4af37]/20 px-2.5 py-1 text-xs font-bold text-[#f3e3b3] hover:bg-[#d4af37]/35';
+                undoBtn.textContent = '復原';
+                undoBtn.onclick = () => {
+                    undo();
+                    toast.remove();
+                };
+                toast.appendChild(undoBtn);
+            }
+
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(8px)';
+                setTimeout(() => toast.remove(), 280);
+            }, 4200);
+        }
+
+        // =========================================================================
+        // 10. 全視窗檔案拖放、快捷鍵與星空背景初始化
+        // =========================================================================
+        function initGlobalFileDropAndShortcuts() {
+            const overlay = document.getElementById('drop-overlay');
+            let dragDepth = 0;
+
+            window.addEventListener('dragenter', (e) => {
+                if (e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')) {
+                    dragDepth++;
+                    overlay.classList.remove('hidden');
+                    overlay.classList.add('flex');
+                }
+            });
+
+            window.addEventListener('dragover', (e) => {
+                if (e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')) {
+                    e.preventDefault();
+                }
+            });
+
+            window.addEventListener('dragleave', (e) => {
+                if (e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')) {
+                    dragDepth = Math.max(0, dragDepth - 1);
+                    if (dragDepth === 0) {
+                        overlay.classList.add('hidden');
+                        overlay.classList.remove('flex');
+                    }
+                }
+            });
+
+            window.addEventListener('drop', (e) => {
+                if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                    e.preventDefault();
+                    dragDepth = 0;
+                    overlay.classList.add('hidden');
+                    overlay.classList.remove('flex');
+                    readJsonFile(e.dataTransfer.files[0]);
+                }
+            });
+
+            // 鍵盤快捷鍵 Ctrl+Z / Ctrl+Y
+            window.addEventListener('keydown', (e) => {
+                const isInput = ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
+                if ((e.ctrlKey || e.metaKey) && !isInput) {
+                    if (e.key.toLowerCase() === 'z' && !e.shiftKey) {
+                        e.preventDefault();
+                        undo();
+                    } else if (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey)) {
+                        e.preventDefault();
+                        redo();
+                    }
+                } else if (e.key === 'Escape') {
+                    closePasteModal();
+                    closeConfirmModal();
+                }
+            });
+        }
+
+        // 背景星塵微動畫
+        function initStarfield() {
+            const canvas = document.getElementById('starfield');
+            const ctx = canvas.getContext('2d');
+            let stars = [];
+
+            function resize() {
+                canvas.width = window.innerWidth;
+                canvas.height = window.innerHeight;
+            }
+            window.addEventListener('resize', resize);
+            resize();
+
+            for (let i = 0; i < 95; i++) {
+                stars.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    r: Math.random() * 1.4 + 0.4,
+                    vy: -(Math.random() * 0.22 + 0.05),
+                    alpha: Math.random() * 0.8 + 0.15,
+                    dAlpha: (Math.random() - 0.5) * 0.012
+                });
+            }
+
+            function tick() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                stars.forEach(s => {
+                    s.y += s.vy;
+                    s.alpha += s.dAlpha;
+                    if (s.alpha <= 0.12 || s.alpha >= 0.9) s.dAlpha *= -1;
+                    if (s.y < 0) {
+                        s.y = canvas.height;
+                        s.x = Math.random() * canvas.width;
+                    }
+                    ctx.beginPath();
+                    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+                    ctx.fillStyle = `rgba(243, 227, 179, ${s.alpha})`;
+                    ctx.fill();
+                });
+                requestAnimationFrame(tick);
+            }
+            tick();
+        }
+
+        // 啟動載入：優先讀取 localStorage 暫存，無暫存則載入預設資料
+        window.onload = function () {
+            initStarfield();
+            initGlobalFileDropAndShortcuts();
+
+            let initialObj = DEFAULT_PORTFOLIO_DATA;
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    if (validatePortfolioSchema(parsed) && Object.keys(parsed).length > 0) {
+                        initialObj = parsed;
+                    }
+                }
+            } catch (err) {
+                console.warn('讀取暫存失敗，改載入預設資料：', err);
+            }
+
+            stateCategories = jsonObjectToState(initialObj);
+            renderAll();
+            updateUndoRedoButtons();
+        };
+    </script>
+</body>
+</html>
