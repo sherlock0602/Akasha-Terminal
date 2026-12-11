@@ -17,16 +17,15 @@
         /* 引入典雅的襯線字體 */
         @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;700&display=swap');
         
-        body {
+        html, body {
             margin: 0;
             padding: 0;
             overflow: hidden;
+            overscroll-behavior: none;
             background: #050510 !important;
             font-family: 'Noto Serif TC', serif;
             color: #d4af37;
             user-select: none;
-            /* 阻止手機預設的滑動行為，確保 3D 順暢 */
-            touch-action: none; 
         }
 
         #star-bg {
@@ -39,6 +38,7 @@
             pointer-events: none;
         }
 
+        /* 僅在 3D 互動層鎖定預設觸控手勢，避免影響側邊欄上下滑動 */
         #webgl-container {
             position: absolute;
             top: 0;
@@ -47,6 +47,7 @@
             height: 100vh;
             z-index: 1;
             cursor: grab;
+            touch-action: none;
         }
         
         #webgl-container:active { cursor: grabbing; }
@@ -58,6 +59,7 @@
             width: 100vw;
             height: 100vh;
             z-index: 3;
+            touch-action: none;
         }
 
         #ui-layer {
@@ -66,6 +68,7 @@
             left: 0;
             width: 100vw;
             height: 100vh;
+            height: 100dvh;
             z-index: 10;
             pointer-events: none;
         }
@@ -95,6 +98,7 @@
             width: 100%;
             max-width: 420px;
             height: 100vh;
+            height: 100dvh; /* 自動適應行動裝置瀏覽器工具列高度 */
             background: rgba(11, 21, 40, 0.85);
             backdrop-filter: blur(12px);
             border-left: 2px solid #d4af37;
@@ -105,8 +109,7 @@
             pointer-events: auto;
             display: flex;
             flex-direction: column;
-            /* 讓觸控螢幕的側邊欄可以順暢滑動 */
-            -webkit-overflow-scrolling: touch; 
+            touch-action: pan-y;
         }
 
         #side-panel.active { right: 0; }
@@ -118,6 +121,7 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
+            flex-shrink: 0;
         }
 
         .panel-title {
@@ -130,10 +134,14 @@
 
         .link-list {
             list-style: none;
-            padding: 0;
+            padding: 0 4px 1rem 0;
             margin: 0;
             overflow-y: auto;
             flex-grow: 1;
+            min-height: 0;
+            touch-action: pan-y;
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior: contain;
         }
 
         .link-list::-webkit-scrollbar { width: 4px; }
@@ -157,6 +165,7 @@
             border-radius: 8px;
             transition: all 0.3s;
             position: relative;
+            touch-action: pan-y;
         }
 
         .link-item a::before {
@@ -169,7 +178,7 @@
             transform: scale(0.5);
         }
 
-        /* 🌟 只有在支援滑鼠懸停的設備上，才啟用 hover 動畫 (解決平板點擊失效問題) */
+        /* 只有在支援滑鼠懸停的設備上，才啟用 hover 動畫 (解決平板點擊失效問題) */
         @media (hover: hover) {
             .satellite-label:hover {
                 background: rgba(212, 175, 55, 0.2);
@@ -280,7 +289,7 @@
             object-fit: contain;
         }
 
-        /* 🌟 手機版自適應優化 (標題放大) */
+        /* 手機版自適應優化 */
         @media (max-width: 768px) {
             .main-title { top: 25px; left: 25px; }
             .main-title h1 { font-size: 2rem; letter-spacing: 3px; }
@@ -289,7 +298,7 @@
             .treasure-chest { top: 20px; right: 20px; }
             .treasure-chest img { width: 45px; height: 45px; }
             
-            /* 側邊欄不要佔滿全寬，預留點擊空白處關閉的空間 */
+            /* 側邊欄預留點擊空白處關閉的空間 */
             #side-panel {
                 width: 80%;
                 max-width: 300px;
@@ -330,8 +339,8 @@
             <p>Ad Astra Abyssosque.</p>
         </div>
 
-        <!-- 寶箱按鈕 (請在 images 資料夾放入 chest.png 即可) -->
-        <a href="https://drive.google.com/drive/folders/16NR0eK6HikI-AynPV9tNSjyxbDLDrDsu?usp=drive_link" target="_blank" class="treasure-chest" id="treasure-btn">
+        <!-- 寶箱按鈕 -->
+        <a href="https://drive.google.com/drive/folders/16NR0eK6HikI-AynPV9tNSjyxbDLDrDsu?usp=drive_link" target="_blank" rel="noopener noreferrer" class="treasure-chest" id="treasure-btn">
             <img src="images/chest.svg" alt="Treasure Chest">
             <span class="treasure-chest-label">神祕連結</span>
         </a>
@@ -359,7 +368,7 @@
         resizeCanvas();
 
         const particles = [];
-        for (let i = 0; i < 150; i++) { // 稍微減少星塵數量以優化手機效能
+        for (let i = 0; i < 150; i++) {
             particles.push({
                 x: Math.random() * starCanvas.width,
                 y: Math.random() * starCanvas.height,
@@ -393,14 +402,15 @@
         drawStars();
 
         // ==========================================
-        // 2. 外部資料讀取與 3D 核心系統
+        // 2. 外部資料讀取（含防快取機制）與 3D 核心系統
         // ==========================================
         let portfolioData = {}; 
 
         window.onload = function() {
-            fetch('data.json')
+            // 加上時間戳記與 no-store，強制略過瀏覽器與 GitHub Pages 快取
+            fetch('data.json?t=' + Date.now(), { cache: 'no-store' })
                 .then(response => {
-                    if (!response.ok) throw new Error('Network response was not ok');
+                    if (!response.ok) throw new Error('HTTP 狀態碼錯誤: ' + response.status);
                     return response.json();
                 })
                 .then(data => {
@@ -408,8 +418,10 @@
                     init3DScene(); 
                 })
                 .catch(error => {
-                    console.warn("無法讀取 data.json。切換為預設資料。", error);
-                    portfolioData = { "系統提示": [{ name: "⚠️ 無法讀取資料", url: "#" }] };
+                    console.error("讀取或解析 data.json 失敗：", error);
+                    portfolioData = {
+                        "系統提示": [{ name: "⚠️ 無法讀取資料（請按 F12 查看 Console）", url: "#" }]
+                    };
                     init3DScene();
                 });
         };
@@ -439,7 +451,6 @@
             controls.enableDamping = true;
             controls.dampingFactor = 0.05;
             controls.enablePan = false;
-            // 優化手機版縮放距離
             controls.minDistance = 80;
             controls.maxDistance = 250;
 
@@ -510,7 +521,6 @@
                 const iconObj = new THREE.CSS2DObject(iconDiv);
                 const theta = Math.random() * Math.PI * 2;
                 const phi = Math.acos((Math.random() * 2) - 1);
-                // 手機版稍微縮小漂浮半徑
                 const r = window.innerWidth < 768 ? 120 + Math.random() * 60 : 160 + Math.random() * 100; 
                 
                 iconObj.position.set(
@@ -542,7 +552,6 @@
                 tiltGroup.rotation.set(0, 0, (Math.PI / 6) * (index % 3 === 0 ? 0 : index % 2 === 0 ? 1 : -1)); 
                 scene.add(tiltGroup);
 
-                // 🌟 使用 3D 環形幾何體 (TorusGeometry) 取代 1px 細線
                 const orbitGeo = new THREE.TorusGeometry(radius, 0.1, 8, 100); 
                 const orbitMat = new THREE.MeshBasicMaterial({ color: 0xd4af37, transparent: true, opacity: 0.4 });
                 const orbitLine = new THREE.Mesh(orbitGeo, orbitMat);
@@ -569,9 +578,10 @@
                 satLabel.position.set(0, 8, 0);
                 satMesh.add(satLabel);
 
-                // 使用 pointerdown 以在觸控裝置上獲得更靈敏的反應
-                labelDiv.addEventListener('pointerdown', () => {
-                    if (!isPaused) openNode(catName, satMesh);
+                // 支援隨時點擊切換不同星系分類
+                labelDiv.addEventListener('pointerdown', (event) => {
+                    event.stopPropagation();
+                    openNode(catName, satMesh);
                 });
 
                 satelliteData.push({
@@ -583,8 +593,10 @@
             });
 
             function openNode(categoryName, satMesh) {
-                savedCameraPos.copy(camera.position);
-                savedControlsTarget.copy(controls.target);
+                if (!isPaused) {
+                    savedCameraPos.copy(camera.position);
+                    savedControlsTarget.copy(controls.target);
+                }
 
                 isPaused = true;
                 isFocusing = true;
@@ -593,16 +605,20 @@
                 controls.enabled = false;
 
                 panelTitle.innerText = `✦ ${categoryName}`;
-                linkList.innerHTML = ''; 
+                linkList.innerHTML = '';
+                linkList.scrollTop = 0;
                 
                 const links = portfolioData[categoryName];
-                if(links) {
+                if (links) {
                     links.forEach((item, i) => {
                         const li = document.createElement('li');
                         li.className = 'link-item';
                         const a = document.createElement('a');
-                        a.href = item.url;
-                        a.target = '_blank';
+                        a.href = item.url || '#';
+                        if (item.url && !item.url.startsWith('#')) {
+                            a.target = '_blank';
+                            a.rel = 'noopener noreferrer';
+                        }
                         a.innerText = item.name;
                         li.appendChild(a);
                         linkList.appendChild(li);
@@ -610,13 +626,13 @@
                         setTimeout(() => {
                             li.style.opacity = '1';
                             li.style.transform = 'translateX(0)';
-                        }, 300 + i * 100);
+                        }, 200 + i * 70);
                     });
                 }
                 sidePanel.classList.add('active');
             }
 
-            // 🌟 點擊空白處關閉星盤的邏輯
+            // 點擊空白處關閉星盤
             function closeNode() {
                 sidePanel.classList.remove('active');
                 isFocusing = false;
@@ -632,7 +648,6 @@
 
             document.addEventListener('pointerdown', (event) => {
                 if (sidePanel.classList.contains('active')) {
-                    // 如果點擊的地方「不是側邊欄內部」，且「不是星系標籤」，且「不是寶箱」
                     if (!sidePanel.contains(event.target) && !event.target.closest('.satellite-label') && !event.target.closest('.treasure-chest')) {
                         closeNode();
                     }
