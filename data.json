@@ -29,6 +29,7 @@
         { "name": "隨機問題", "url": "#random" },
         { "name": "繪製圓形百分圖", "url": "#piechart" },
         { "name": "神話地圖", "url": "https://sherlock0602.github.io/culture-story-map/index%20v0.9.html" },
-        { "name": "字音字形 練習", "url": "https://sherlock0602.github.io/CPW-practise/" }
+        { "name": "字音字形 練習", "url": "https://sherlock0602.github.io/CPW-practise/" },
+        { "name": "改錯字練習(翰林五上國語期末)", "url": "https://sherlock0602.github.io/Chinese-Character-Patrol/" }
     ]
 }
